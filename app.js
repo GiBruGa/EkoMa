@@ -7,10 +7,13 @@
 const SUPABASE_URL = 'https://mnsfstjgrueyuvejfvvk.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1uc2ZzdGpncnVleXV2ZWpmdnZrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM5NDI2MDgsImV4cCI6MjA5OTUxODYwOH0.Nb8d-b3zvXYqbl95PjkNrR12WXnVanJMGJzRU2-UpI4';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-const APP_VERSION = 'v2.1';
+const APP_VERSION = 'v2.2';
 // Consignation des principales evolutions (demande de Gilles, 2026-08-29) --
 // entree la plus recente en premier, affichee dans le panneau "A propos".
 const CHANGELOG = [
+  { version: 'v2.2', date: '24/11/2026', items: [
+    "La tuile iruM est marquée « en chantier » : l'ancienne application est archivée ; l'outil sera réinjecté ici comme outil de supervision de l'état des lieux des sanitaires UrBizia (Incident, Repair & Upkeep Monitoring).",
+  ] },
   { version: 'v2.1', date: '03/09/2026', items: [
     "Les outils s'ouvrent désormais dans un nouvel onglet (au lieu de remplacer EkoMa) — le tableau de bord reste ouvert en arrière-plan.",
     "FBS/RFQ/StatSan affichent désormais un lien « ← EkoMa » pour revenir au tableau de bord, et ne montrent plus brièvement « Connexion requise » à l'ouverture d'un compte déjà connecté.",
@@ -26,7 +29,7 @@ const CHANGELOG = [
 let currentUserId = null;
 let isAdminUser = false;
 document.title = 'EkoMa ' + APP_VERSION;
-document.getElementById('about-version').textContent = APP_VERSION + ' — Août 2026';
+document.getElementById('about-version').textContent = APP_VERSION + ' — Novembre 2026';
 (function afficherChangelog(){
   const c = document.getElementById('about-changelog');
   if (!c || !CHANGELOG.length) return;
@@ -49,7 +52,10 @@ const TOOLS = [
   { key: 'pointsan_desktop', name: 'StatSan', desc: 'Curation et études terrain (sanitaires)', dot: '#C46E8A', url: 'https://gibruga.github.io/StatSan/' },
   // Pas de regroupement "SitInZen" pour l'instant (demande de Gilles, 2026-09-03) --
   // reorganisation par service a revoir plus tard, entree a plat comme les autres en attendant.
-  { key: 'irum', name: 'IRUM', desc: 'Incivilités, vandalisme, entretien (IVER)', dot: '#540E28', url: 'https://gibruga.github.io/IRUM/' }
+  // iruM est EN CHANTIER (demande de Gilles, 2026-11-24) : l'ancienne application d'administration est archivee (l'adresse n'est plus publiee) ; quand l'outil de
+  // travail interne sera finalise, il sera reinjecte ici comme « outil de supervision de l'etat des lieux des sanitaires UrBizia ». La cle `irum` reste
+  // inchangee (tool_access) pour conserver les droits deja accordes. Pour le remettre en service : retirer `enChantier` et renseigner `url`.
+  { key: 'irum', name: 'iruM', desc: "Incident, Repair & Upkeep Monitoring — supervision de l'état des lieux des sanitaires UrBizia", dot: '#540E28', enChantier: true }
 ];
 
 function showLogin(errorMsg){
@@ -227,11 +233,12 @@ function renderTools(access){
   }
   granted.forEach(t => {
     const el = document.createElement('div');
-    el.className = 'tool';
+    el.className = 'tool' + (t.enChantier ? ' chantier' : '');
     el.innerHTML = '<div class="dot" style="background:'+t.dot+'"></div>' +
       '<div class="t-body"><div class="t-name">'+t.name+'</div><div class="t-desc">'+t.desc+'</div></div>' +
-      '<div class="t-role">'+(access[t.key] === 'admin' ? 'Admin' : 'Utilisateur')+'</div>';
-    el.addEventListener('click', () => { window.open(t.url, '_blank'); });
+      '<div class="t-role">'+(t.enChantier ? '🚧 En chantier' : (access[t.key] === 'admin' ? 'Admin' : 'Utilisateur'))+'</div>';
+    // un outil en chantier n'a pas (encore) d'adresse : la tuile est informative, elle n'ouvre rien
+    if (!t.enChantier) el.addEventListener('click', () => { window.open(t.url, '_blank'); });
     wrap.appendChild(el);
   });
 }

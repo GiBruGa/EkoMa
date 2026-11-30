@@ -1384,6 +1384,7 @@ async function renderAdminCompetences(container){
 // ---------- Lexique ----------
 let lexQuery = ''; // dernière recherche saisie (conservée quand l'onglet est rechargé après une édition)
 let lexFiltres = []; // domaines sélectionnés (pastilles) : un terme doit les porter tous
+let lexDrag = null;  // domaine en cours de glissement (pastille -> terme)
 const lexNorm = s => (s || '').toString().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 const LEX_SANS_DOMAINE = '(sans domaine)'; // valeur spéciale de lexFiltres : termes rattachés à aucun domaine
 
@@ -1454,6 +1455,12 @@ async function renderAdminLexique(container){
       else if (!n) st.opacity = '0.5';
       const chip = makeEl('button', { class: 'abtn', title: on ? 'Retirer ce filtre' : 'Filtrer sur ce domaine', style: st }, d + ' (' + n + ')');
       chip.onclick = () => toggleFiltre(d);
+      // Glisser-déposer : on tire la pastille sur un terme pour lui rattacher ce domaine (après confirmation).
+      chip.draggable = true;
+      chip.style.cursor = 'grab';
+      chip.title = (on ? 'Retirer ce filtre' : 'Filtrer sur ce domaine') + ' — glissez-la sur un terme pour la lui rattacher';
+      chip.ondragstart = ev => { lexDrag = d; ev.dataTransfer.setData('text/plain', d); ev.dataTransfer.effectAllowed = 'copy'; };
+      chip.ondragend = () => { lexDrag = null; document.querySelectorAll('.lex-row.lex-drop').forEach(r => r.classList.remove('lex-drop')); };
       chipsEl.appendChild(chip);
     });
     if (lexFiltres.length){
@@ -1479,6 +1486,20 @@ async function renderAdminLexique(container){
     // de la définition. Un clic sur la ligne ouvre la fiche complète (modification / suppression s'y font).
     const card = makeEl('div', { class: 'lex-row', title: 'Ouvrir la fiche' });
     card.onclick = () => openLexEntry(e);
+    // Zone de dépôt d'une pastille de domaine : confirmation, puis rattachement du domaine au terme.
+    card.ondragover = ev => { if (!lexDrag) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; card.classList.add('lex-drop'); };
+    card.ondragleave = () => card.classList.remove('lex-drop');
+    card.ondrop = async ev => {
+      ev.preventDefault(); card.classList.remove('lex-drop');
+      const d = lexDrag; lexDrag = null;
+      if (!d) return;
+      if ((e.domaines || []).indexOf(d) >= 0){ alert('Le terme « ' + e.expression + ' » est déjà rattaché au domaine « ' + d + ' ».'); return; }
+      if (!confirm('Rattacher le domaine « ' + d + ' » au terme « ' + e.expression + ' » ?')) return;
+      const nouveaux = (e.domaines || []).concat(d);
+      const r = await sb.from('lexique').update({ domaines: nouveaux }).eq('id', e.id).select();
+      if (r.error || !(r.data || []).length){ alert('Erreur : ' + (r.error ? r.error.message : 'modification refusée (êtes-vous connecté avec un compte administrateur ?)')); return; }
+      e.domaines = nouveaux; drawList();
+    };
     const headRow = makeEl('div', { class: 'lex-head' });
     headRow.appendChild(makeEl('span', { style: { fontSize: '13px', fontWeight: 'bold', color: 'var(--brand-pink)' } }, e.expression || ''));
     if (e.equivalence) headRow.appendChild(makeEl('span', { style: { fontSize: '12px', color: 'var(--text)' } }, '= ' + e.equivalence));

@@ -104,6 +104,7 @@ h1{font-size:22px;margin:0 0 4px;letter-spacing:.5px}
 /* Lexique : ligne compacte cliquable (mot + domaines sur une ligne, aperçu de 2 lignes de définition) */
 .lex-row{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:5px 10px;margin-bottom:4px;cursor:pointer;transition:border-color .15s}
 .lex-row:hover{border-color:var(--brand-pink)}
+.lex-row.lex-drop{border-color:var(--brand-pink);background:#81093C55}
 /* Acronyme en exergue : couleurs de la charte (rose clair sur bordeaux), un cran sous le mot (13px -> 12px), jamais plus petit */
 .lex-acr{font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--brand-pink);background:var(--brand-dark);border:1px solid var(--brand-bright);border-radius:4px;padding:0 7px;white-space:nowrap}
 .lex-head{display:flex;align-items:baseline;gap:6px 8px;flex-wrap:wrap}

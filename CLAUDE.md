@@ -48,6 +48,9 @@ removed from the menu — their code stays in `app.js` for later reuse inside ir
 iruM vocabulary will enter the lexique once the iruM work is finished). The Lexique tab has a search box, domain
 pills (cumulative filter + « Sans domaine »), a « Gérer les domaines » screen (create / rename-merge / delete), and
 compact rows: a click opens the term's sheet, read-only by default (« Éditer » to modify, « Supprimer » there).
+A domain pill can be dragged onto a row to attach that domain to the term, after a confirmation (HTML5 drag & drop:
+mouse only, not touch). The 2026-11-30 backup of the former term↔domain links is in the Supabase table
+`archive.lexique_domaines_20261130` (all links were cleared that day).
 
 `loadEkomaLogo()` fetches the vector logo from `acronymes` (id `EkoMa`) so the visual identity can
 be updated without a deploy; the CSS `.logo:empty` rule is the silent fallback while that loads.

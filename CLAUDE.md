@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Cross-project design rules (stack, naming, visual identity/charte graphique, access model,
 data-collection philosophy) live in
-`..\Regles Generales de Conception des Modules UrBizia.md` — read that first, this file only covers
+`D:\OneDrive\97 - IA\UrBizia - Anthropic\Regles Generales de Conception des Modules UrBizia.md` — read that first, this file only covers
 what's specific to EkoMa.
 
 ## What this is
@@ -41,6 +41,13 @@ The Administration panel (`ADMIN_TOOLS`, `switchAdminTab`, `renderAdmin*`) edits
 shared across tools via Supabase tables directly (`acronymes`, `competences`, `lexique`,
 `contractors`, `profiles`, `tool_access`) — there's no backend beyond Supabase (tables + RLS +
 a couple of RPCs/Edge Functions such as `has_tool_access` and `admin-invite-user`).
+
+Admin menu order (set 2026-11-30): Lexique, Acronymes, Profils utilisateur, Enfants, Entreprises / Administrations,
+Gestion Parc Sanitaire, Compétences, Alertes. The « Modération » (`mod`) and « SitInZen · IRUM » (`irum`) tabs were
+removed from the menu — their code stays in `app.js` for later reuse inside iruM (Modération will join iruM; the
+iruM vocabulary will enter the lexique once the iruM work is finished). The Lexique tab has a search box, domain
+pills (cumulative filter + « Sans domaine »), a « Gérer les domaines » screen (create / rename-merge / delete), and
+compact rows: a click opens the term's sheet, read-only by default (« Éditer » to modify, « Supprimer » there).
 
 `loadEkomaLogo()` fetches the vector logo from `acronymes` (id `EkoMa`) so the visual identity can
 be updated without a deploy; the CSS `.logo:empty` rule is the silent fallback while that loads.

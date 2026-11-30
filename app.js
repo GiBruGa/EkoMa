@@ -290,7 +290,8 @@ function makeFF(label, el){ const w = makeEl('div', { class: 'ff' }); if (label)
 function makeInput(id, val, ph){ return makeEl('input', { id, value: val || '', placeholder: ph || '' }); }
 function makeTextarea(id, val, ph){ const t = makeEl('textarea', { id, placeholder: ph || '' }); t.value = val || ''; return t; }
 
-function showModal(title, bodyEl, footEls){
+function showModal(title, bodyEl, footEls, classe){
+  document.getElementById('modal').className = 'modal' + (classe ? ' ' + classe : ''); // classe facultative (ex. 'modal-haut')
   document.getElementById('modal-title').textContent = title;
   const mb = document.getElementById('modal-body'); mb.innerHTML = ''; if (bodyEl) mb.appendChild(bodyEl);
   const mf = document.getElementById('modal-foot'); mf.innerHTML = '';
@@ -308,7 +309,7 @@ document.getElementById('modal-close').addEventListener('click', closeModal);
 
 document.getElementById('btn-admin-open').addEventListener('click', () => {
   document.getElementById('admin-overlay').classList.add('show');
-  switchAdminTab('alertes');
+  switchAdminTab('lex'); // premier onglet du menu ; les alertes non lues restent signalées par la pastille du bouton Administration
 });
 document.getElementById('admin-close').addEventListener('click', () => {
   document.getElementById('admin-overlay').classList.remove('show');
@@ -321,6 +322,8 @@ function switchAdminTab(tab){
   const c = document.getElementById('admin-content');
   c.innerHTML = '<div class="admin-empty" style="padding:20px 0;">Chargement...</div>';
   if (tab === 'alertes') renderAdminAlertes(c);
+  // 'mod' et 'irum' : onglets retirés du menu le 2026-11-30 (la Modération rejoindra iruM ; le vocabulaire
+  // iruM entrera dans le lexique une fois le travail iruM terminé). Code conservé pour la reprise.
   else if (tab === 'mod') renderAdminModeration(c);
   else if (tab === 'irum') renderAdminIRUM(c);
   else if (tab === 'parcs') renderAdminParcs(c);
@@ -1382,6 +1385,20 @@ async function renderAdminCompetences(container){
 let lexQuery = ''; // dernière recherche saisie (conservée quand l'onglet est rechargé après une édition)
 let lexFiltres = []; // domaines sélectionnés (pastilles) : un terme doit les porter tous
 const lexNorm = s => (s || '').toString().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+const LEX_SANS_DOMAINE = '(sans domaine)'; // valeur spéciale de lexFiltres : termes rattachés à aucun domaine
+
+// Étiquette de domaine (ou « sans domaine » en discret). onclick facultatif : sans lui l'étiquette est inerte.
+function lexTag(label, onclick, actif, discret){
+  const t = makeEl('span', { style: {
+    background: actif ? '#166534' : (discret ? 'transparent' : '#1c2e1c'),
+    color: discret && !actif ? 'var(--text3)' : '#86efac',
+    border: '1px solid ' + (discret ? 'var(--border2)' : '#16653444'),
+    borderRadius: '4px', padding: '0 7px', fontSize: '10px', whiteSpace: 'nowrap',
+    fontStyle: discret ? 'italic' : 'normal', cursor: onclick ? 'pointer' : 'default' } }, label);
+  if (onclick){ t.title = discret ? 'Afficher les termes sans domaine' : 'Filtrer sur ce domaine'; t.onclick = onclick; }
+  return t;
+}
+
 async function renderAdminLexique(container){
   const [res, domRes] = await Promise.all([
     sb.from('lexique').select('*').order('expression'),
@@ -1393,7 +1410,7 @@ async function renderAdminLexique(container){
   (domRes.data || []).forEach(r => { domSet[r.label] = true; });
   rows.forEach(r => (r.domaines || []).forEach(d => { domSet[d] = true; }));
   const allDom = Object.keys(domSet).sort((a, b) => a.localeCompare(b, 'fr'));
-  lexFiltres = lexFiltres.filter(d => domSet[d]); // un domaine renommé/supprimé ne reste pas sélectionné
+  lexFiltres = lexFiltres.filter(d => domSet[d] || d === LEX_SANS_DOMAINE); // un domaine renommé/supprimé ne reste pas sélectionné
   container.innerHTML = '';
   const sec = makeEl('div', { class: 'admin-sec' });
   const head = makeEl('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' } });
@@ -1405,7 +1422,7 @@ async function renderAdminLexique(container){
   head.appendChild(domB); head.appendChild(addB); sec.appendChild(head);
   // Zone de recherche : filtre côté navigateur (sans nouvel appel Supabase), insensible à la casse et aux accents.
   const norm = s => (s || '').toString().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const searchInp = makeEl('input', { type: 'search', placeholder: 'Rechercher un mot, une notion, un acronyme, un domaine…', value: lexQuery, style: { width: '100%', boxSizing: 'border-box', marginBottom: '8px' } });
+  const searchInp = makeEl('input', { type: 'search', class: 'lex-search', placeholder: 'Rechercher un mot, une notion, un acronyme, un domaine…', value: lexQuery });
   const countEl = makeEl('div', { style: { fontSize: '10px', color: 'var(--text3)', marginBottom: '8px' } });
   const list = makeEl('div');
   // Pastilles de domaines : cliquer filtre, plusieurs pastilles se cumulent (ex. Produit + UrBizia).
@@ -1414,11 +1431,21 @@ async function renderAdminLexique(container){
   searchInp.oninput = () => { lexQuery = searchInp.value; drawList(); };
   function toggleFiltre(d){
     const i = lexFiltres.indexOf(d);
-    if (i < 0) lexFiltres.push(d); else lexFiltres.splice(i, 1);
+    if (i >= 0) lexFiltres.splice(i, 1);
+    else if (d === LEX_SANS_DOMAINE) lexFiltres = [d]; // « sans domaine » exclut tout autre domaine
+    else lexFiltres = lexFiltres.filter(x => x !== LEX_SANS_DOMAINE).concat(d);
     drawList();
   }
   function drawChips(){
     chipsEl.innerHTML = '';
+    const nSans = rows.filter(e => !(e.domaines || []).length).length;
+    const onSans = lexFiltres.indexOf(LEX_SANS_DOMAINE) >= 0;
+    const stSans = { borderRadius: '999px', padding: '2px 10px', fontSize: '11px', borderStyle: 'dashed' };
+    if (onSans){ stSans.background = '#166534'; stSans.color = '#fff'; stSans.borderColor = '#22c55e'; }
+    else if (!nSans) stSans.opacity = '0.5';
+    const chipSans = makeEl('button', { class: 'abtn', title: 'Termes qui ne sont rattachés à aucun domaine', style: stSans }, 'Sans domaine (' + nSans + ')');
+    chipSans.onclick = () => toggleFiltre(LEX_SANS_DOMAINE);
+    chipsEl.appendChild(chipSans);
     allDom.forEach(d => {
       const n = rows.filter(e => (e.domaines || []).indexOf(d) >= 0).length;
       const on = lexFiltres.indexOf(d) >= 0;
@@ -1440,39 +1467,28 @@ async function renderAdminLexique(container){
     drawChips();
     const words = norm(lexQuery).split(/\s+/).filter(Boolean);
     const shown = rows.filter(e => {
-      if (!lexFiltres.every(f => (e.domaines || []).indexOf(f) >= 0)) return false;
+      if (lexFiltres.indexOf(LEX_SANS_DOMAINE) >= 0) { if ((e.domaines || []).length) return false; }
+      else if (!lexFiltres.every(f => (e.domaines || []).indexOf(f) >= 0)) return false;
       const hay = norm([e.expression, e.equivalence, e.acronyme, e.definition, (e.domaines || []).join(' ')].join(' '));
       return words.every(w => hay.indexOf(w) >= 0);
     });
     countEl.textContent = (words.length || lexFiltres.length) ? (shown.length + ' résultat(s) sur ' + rows.length) : '';
     if (!shown.length) list.appendChild(makeEl('div', { class: 'admin-empty' }, rows.length ? '(aucun terme ne correspond)' : '(aucun terme)'));
     shown.forEach(e => {
-    const card = makeEl('div', { style: { background: 'var(--bg3)', border: '1px solid var(--border)', borderRadius: '8px', padding: '10px 12px', marginBottom: '8px' } });
-    const headRow = makeEl('div', { style: { display: 'flex', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap' } });
-    headRow.appendChild(makeEl('span', { style: { fontSize: '14px', fontWeight: 'bold', color: 'var(--brand-pink)' } }, e.expression || ''));
-    if (e.equivalence) headRow.appendChild(makeEl('span', { style: { fontSize: '11px', color: 'var(--text3)', fontStyle: 'italic' } }, '= ' + e.equivalence));
-    if (e.acronyme && e.acronyme !== e.expression) headRow.appendChild(makeEl('span', { style: { fontSize: '10px', fontFamily: 'monospace', color: 'var(--text3)', border: '1px solid var(--border2)', borderRadius: '4px', padding: '0 5px' } }, e.acronyme));
+    // Ligne compacte : mot, équivalence, acronyme et domaines sur une même ligne, puis aperçu de 2 lignes
+    // de la définition. Un clic sur la ligne ouvre la fiche complète (modification / suppression s'y font).
+    const card = makeEl('div', { class: 'lex-row', title: 'Ouvrir la fiche' });
+    card.onclick = () => openLexEntry(e);
+    const headRow = makeEl('div', { class: 'lex-head' });
+    headRow.appendChild(makeEl('span', { style: { fontSize: '13px', fontWeight: 'bold', color: 'var(--brand-pink)' } }, e.expression || ''));
+    if (e.equivalence) headRow.appendChild(makeEl('span', { style: { fontSize: '12px', color: 'var(--text)' } }, '= ' + e.equivalence));
+    if (e.acronyme && e.acronyme !== e.expression) headRow.appendChild(makeEl('span', { class: 'lex-acr' }, e.acronyme));
     headRow.appendChild(makeEl('span', { style: { flex: '1' } }));
-    const editB = makeEl('button', { class: 'abtn' }, 'Éditer');
-    editB.onclick = () => openLexEntry(e);
-    const delB = makeEl('button', { class: 'abtn danger' }, 'Supprimer');
-    delB.onclick = async () => {
-      if (!confirm('Supprimer ce terme du lexique ?')) return;
-      const d = await sb.from('lexique').delete().eq('id', e.id);
-      if (d.error) alert('Erreur : ' + d.error.message); else switchAdminTab('lex');
-    };
-    headRow.appendChild(editB); headRow.appendChild(delB);
+    const doms = e.domaines || [];
+    if (doms.length) doms.forEach(d => headRow.appendChild(lexTag(d, ev => { ev.stopPropagation(); toggleFiltre(d); }, lexFiltres.indexOf(d) >= 0, false)));
+    else headRow.appendChild(lexTag('sans domaine', ev => { ev.stopPropagation(); toggleFiltre(LEX_SANS_DOMAINE); }, lexFiltres.indexOf(LEX_SANS_DOMAINE) >= 0, true));
     card.appendChild(headRow);
-    if ((e.domaines || []).length){
-      const dbox = makeEl('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px', margin: '6px 0' } });
-      e.domaines.forEach(d => {
-        const t = makeEl('span', { title: 'Filtrer sur ce domaine', style: { background: lexFiltres.indexOf(d) >= 0 ? '#166534' : '#1c2e1c', color: '#86efac', border: '1px solid #16653444', borderRadius: '4px', padding: '1px 8px', fontSize: '10px', cursor: 'pointer' } }, d);
-        t.onclick = () => toggleFiltre(d);
-        dbox.appendChild(t);
-      });
-      card.appendChild(dbox);
-    }
-    if (e.definition) card.appendChild(makeEl('div', { style: { fontSize: '12px', color: 'var(--text2)', lineHeight: '1.5', marginTop: '4px', whiteSpace: 'pre-wrap' } }, e.definition));
+    if (e.definition) card.appendChild(makeEl('div', { class: 'lex-def' }, e.definition));
     list.appendChild(card);
     });
   }
@@ -1623,17 +1639,49 @@ async function openLexDomaines(){
   await refresh();
 }
 
-async function openLexEntry(e){
+// Fiche d'un terme. Un terme existant s'ouvre en LECTURE SEULE (aucune modification involontaire) :
+// « Éditer » la passe en édition, « Annuler » revient à la lecture. Un nouveau terme s'ouvre directement en édition.
+async function openLexEntry(e, enEdition){
   const isEdit = !!e;
-  const allDomaines = await getLexiqueDomaines();
+  const lecture = isEdit && !enEdition;
+  const allDomaines = lecture ? [] : await getLexiqueDomaines();
   const body = makeEl('div');
-  body.appendChild(makeFF('Expression utilisée', makeInput('lx-expr', isEdit ? e.expression : '')));
-  body.appendChild(makeFF('Équivalence', makeInput('lx-equiv', isEdit ? e.equivalence : '')));
-  body.appendChild(makeFF('Acronyme', makeInput('lx-acr', isEdit ? e.acronyme : '')));
-  const domW = makeDomaineWidget(isEdit ? e.domaines : [], allDomaines);
-  body.appendChild(domW);
-  body.appendChild(makeFF('Définition', makeTextarea('lx-def', isEdit ? e.definition : '')));
-  const cancelB = makeEl('button', { class: 'abtn' }, 'Annuler'); cancelB.onclick = closeModal;
+  const inpExpr = makeInput('lx-expr', isEdit ? e.expression : '');
+  const inpEquiv = makeInput('lx-equiv', isEdit ? e.equivalence : '');
+  const inpAcr = makeInput('lx-acr', isEdit ? e.acronyme : '');
+  const ta = makeTextarea('lx-def', isEdit ? e.definition : '');
+  if (lecture) [inpExpr, inpEquiv, inpAcr, ta].forEach(x => { x.readOnly = true; });
+  body.appendChild(makeFF('Expression utilisée', inpExpr));
+  body.appendChild(makeFF('Équivalence', inpEquiv));
+  body.appendChild(makeFF('Acronyme', inpAcr));
+  let domW = null;
+  if (lecture){
+    const w = makeEl('div', { class: 'ff' });
+    w.appendChild(makeEl('label', {}, 'Domaines d\'application (mots-clés)'));
+    const box = makeEl('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center', minHeight: '22px' } });
+    if ((e.domaines || []).length) e.domaines.forEach(d => box.appendChild(lexTag(d, null, false, false)));
+    else box.appendChild(lexTag('sans domaine', null, false, true));
+    w.appendChild(box); body.appendChild(w);
+  } else {
+    domW = makeDomaineWidget(isEdit ? e.domaines : [], allDomaines);
+    body.appendChild(domW);
+  }
+  const defFF = makeFF('Définition', ta);
+  defFF.classList.add('ff-grow'); // la définition occupe tout l'espace restant de la fenêtre (haute, jusqu'en bas de l'écran)
+  body.appendChild(defFF);
+  // Suppression depuis la fiche (la ligne de la liste n'a plus de boutons : un clic sur elle ouvre cette fiche)
+  const delB = isEdit ? makeEl('button', { class: 'abtn danger', style: { marginRight: 'auto' } }, 'Supprimer') : null;
+  if (delB) delB.onclick = async () => {
+    if (!confirm('Supprimer le terme « ' + (e.expression || '') + ' » du lexique ?')) return;
+    const d = await sb.from('lexique').delete().eq('id', e.id);
+    if (d.error){ alert('Erreur : ' + d.error.message); return; }
+    closeModal(); switchAdminTab('lex');
+  };
+  // Lecture : Supprimer / Fermer / Éditer. Édition d'un terme existant : Supprimer / Annuler (retour à la lecture) / Enregistrer.
+  const cancelB = makeEl('button', { class: 'abtn' }, lecture ? 'Fermer' : 'Annuler');
+  cancelB.onclick = (isEdit && !lecture) ? () => openLexEntry(e) : closeModal;
+  const editB = makeEl('button', { class: 'abtn primary' }, 'Éditer');
+  editB.onclick = () => openLexEntry(e, true);
   const saveB = makeEl('button', { class: 'abtn primary' }, isEdit ? 'Enregistrer' : 'Ajouter');
   saveB.onclick = async () => {
     const expr = document.getElementById('lx-expr').value.trim();
@@ -1652,7 +1700,8 @@ async function openLexEntry(e){
     if (toInsert.length) await sb.from('lexique_domaines').insert(toInsert);
     closeModal(); switchAdminTab('lex');
   };
-  showModal(isEdit ? 'Éditer un terme' : 'Nouveau terme', body, [cancelB, saveB]);
+  showModal(lecture ? (e.expression || 'Terme') : (isEdit ? 'Éditer un terme' : 'Nouveau terme'), body,
+    [delB, cancelB, lecture ? editB : saveB], 'modal-haut');
 }
 
 // ---------- Entreprises / Administrations (sous-traitants FBS/RFQ + exploitants StatSan/SpotSan) ----------

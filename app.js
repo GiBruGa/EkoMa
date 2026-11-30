@@ -1379,19 +1379,74 @@ async function renderAdminCompetences(container){
 }
 
 // ---------- Lexique ----------
+let lexQuery = ''; // dernière recherche saisie (conservée quand l'onglet est rechargé après une édition)
+let lexFiltres = []; // domaines sélectionnés (pastilles) : un terme doit les porter tous
+const lexNorm = s => (s || '').toString().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 async function renderAdminLexique(container){
-  const res = await sb.from('lexique').select('*').order('expression');
+  const [res, domRes] = await Promise.all([
+    sb.from('lexique').select('*').order('expression'),
+    sb.from('lexique_domaines').select('label')
+  ]);
   if (res.error){ container.innerHTML = ''; container.appendChild(makeEl('div', { style: { color: '#f87171', fontSize: '11px' } }, 'Erreur : ' + res.error.message)); return; }
   const rows = res.data || [];
+  const domSet = {};
+  (domRes.data || []).forEach(r => { domSet[r.label] = true; });
+  rows.forEach(r => (r.domaines || []).forEach(d => { domSet[d] = true; }));
+  const allDom = Object.keys(domSet).sort((a, b) => a.localeCompare(b, 'fr'));
+  lexFiltres = lexFiltres.filter(d => domSet[d]); // un domaine renommé/supprimé ne reste pas sélectionné
   container.innerHTML = '';
   const sec = makeEl('div', { class: 'admin-sec' });
   const head = makeEl('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' } });
   head.appendChild(makeEl('div', { class: 'admin-cat' }, 'Lexique (' + rows.length + ' terme(s))'));
-  const addB = makeEl('button', { class: 'abtn primary', style: { marginLeft: 'auto' } }, '+ Nouveau terme');
+  const domB = makeEl('button', { class: 'abtn', style: { marginLeft: 'auto' } }, 'Gérer les domaines');
+  domB.onclick = () => openLexDomaines();
+  const addB = makeEl('button', { class: 'abtn primary' }, '+ Nouveau terme');
   addB.onclick = () => openLexEntry(null);
-  head.appendChild(addB); sec.appendChild(head);
-  if (!rows.length) sec.appendChild(makeEl('div', { class: 'admin-empty' }, '(aucun terme)'));
-  rows.forEach(e => {
+  head.appendChild(domB); head.appendChild(addB); sec.appendChild(head);
+  // Zone de recherche : filtre côté navigateur (sans nouvel appel Supabase), insensible à la casse et aux accents.
+  const norm = s => (s || '').toString().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const searchInp = makeEl('input', { type: 'search', placeholder: 'Rechercher un mot, une notion, un acronyme, un domaine…', value: lexQuery, style: { width: '100%', boxSizing: 'border-box', marginBottom: '8px' } });
+  const countEl = makeEl('div', { style: { fontSize: '10px', color: 'var(--text3)', marginBottom: '8px' } });
+  const list = makeEl('div');
+  // Pastilles de domaines : cliquer filtre, plusieurs pastilles se cumulent (ex. Produit + UrBizia).
+  const chipsEl = makeEl('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' } });
+  sec.appendChild(searchInp); sec.appendChild(chipsEl); sec.appendChild(countEl); sec.appendChild(list);
+  searchInp.oninput = () => { lexQuery = searchInp.value; drawList(); };
+  function toggleFiltre(d){
+    const i = lexFiltres.indexOf(d);
+    if (i < 0) lexFiltres.push(d); else lexFiltres.splice(i, 1);
+    drawList();
+  }
+  function drawChips(){
+    chipsEl.innerHTML = '';
+    allDom.forEach(d => {
+      const n = rows.filter(e => (e.domaines || []).indexOf(d) >= 0).length;
+      const on = lexFiltres.indexOf(d) >= 0;
+      const st = { borderRadius: '999px', padding: '2px 10px', fontSize: '11px' };
+      if (on){ st.background = '#166534'; st.color = '#fff'; st.borderColor = '#22c55e'; }
+      else if (!n) st.opacity = '0.5';
+      const chip = makeEl('button', { class: 'abtn', title: on ? 'Retirer ce filtre' : 'Filtrer sur ce domaine', style: st }, d + ' (' + n + ')');
+      chip.onclick = () => toggleFiltre(d);
+      chipsEl.appendChild(chip);
+    });
+    if (lexFiltres.length){
+      const clr = makeEl('button', { class: 'abtn danger', style: { borderRadius: '999px', padding: '2px 10px', fontSize: '11px' } }, 'Effacer les filtres');
+      clr.onclick = () => { lexFiltres = []; drawList(); };
+      chipsEl.appendChild(clr);
+    }
+  }
+  function drawList(){
+    list.innerHTML = '';
+    drawChips();
+    const words = norm(lexQuery).split(/\s+/).filter(Boolean);
+    const shown = rows.filter(e => {
+      if (!lexFiltres.every(f => (e.domaines || []).indexOf(f) >= 0)) return false;
+      const hay = norm([e.expression, e.equivalence, e.acronyme, e.definition, (e.domaines || []).join(' ')].join(' '));
+      return words.every(w => hay.indexOf(w) >= 0);
+    });
+    countEl.textContent = (words.length || lexFiltres.length) ? (shown.length + ' résultat(s) sur ' + rows.length) : '';
+    if (!shown.length) list.appendChild(makeEl('div', { class: 'admin-empty' }, rows.length ? '(aucun terme ne correspond)' : '(aucun terme)'));
+    shown.forEach(e => {
     const card = makeEl('div', { style: { background: 'var(--bg3)', border: '1px solid var(--border)', borderRadius: '8px', padding: '10px 12px', marginBottom: '8px' } });
     const headRow = makeEl('div', { style: { display: 'flex', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap' } });
     headRow.appendChild(makeEl('span', { style: { fontSize: '14px', fontWeight: 'bold', color: 'var(--brand-pink)' } }, e.expression || ''));
@@ -1410,12 +1465,18 @@ async function renderAdminLexique(container){
     card.appendChild(headRow);
     if ((e.domaines || []).length){
       const dbox = makeEl('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px', margin: '6px 0' } });
-      e.domaines.forEach(d => dbox.appendChild(makeEl('span', { style: { background: '#1c2e1c', color: '#86efac', border: '1px solid #16653444', borderRadius: '4px', padding: '1px 8px', fontSize: '10px' } }, d)));
+      e.domaines.forEach(d => {
+        const t = makeEl('span', { title: 'Filtrer sur ce domaine', style: { background: lexFiltres.indexOf(d) >= 0 ? '#166534' : '#1c2e1c', color: '#86efac', border: '1px solid #16653444', borderRadius: '4px', padding: '1px 8px', fontSize: '10px', cursor: 'pointer' } }, d);
+        t.onclick = () => toggleFiltre(d);
+        dbox.appendChild(t);
+      });
       card.appendChild(dbox);
     }
     if (e.definition) card.appendChild(makeEl('div', { style: { fontSize: '12px', color: 'var(--text2)', lineHeight: '1.5', marginTop: '4px', whiteSpace: 'pre-wrap' } }, e.definition));
-    sec.appendChild(card);
-  });
+    list.appendChild(card);
+    });
+  }
+  drawList();
   container.appendChild(sec);
 }
 
@@ -1436,7 +1497,7 @@ function makeDomaineWidget(current, allDomaines){
   wrap.appendChild(makeEl('label', {}, 'Domaines d\'application (mots-clés)'));
   const box = makeEl('div', { style: { border: '1px solid var(--border2)', borderRadius: '6px', padding: '4px', background: 'var(--bg3)', display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center', minHeight: '36px' } });
   const listId = 'dom-list-' + Math.random().toString(36).slice(2, 7);
-  const inp = makeEl('input', { placeholder: 'Taper ou choisir...', list: listId, style: { flex: '1', minWidth: '120px', border: 'none', background: 'transparent', width: 'auto' } });
+  const inp = makeEl('input', { placeholder: 'Choisir un domaine (ou saisir puis Entrée pour en créer un)', list: listId, style: { flex: '1', minWidth: '120px', border: 'none', background: 'transparent', width: 'auto' } });
   const datalist = makeEl('datalist', { id: listId });
   allDomaines.forEach(d => datalist.appendChild(makeEl('option', { value: d })));
   function render(){
@@ -1451,19 +1512,115 @@ function makeDomaineWidget(current, allDomaines){
   }
   function add(v){
     v = (v || '').trim(); if (!v) return;
+    // Domaine existant (casse/accents ignorés) : on reprend son libellé officiel. Sinon création confirmée.
+    const exist = allDomaines.find(d => lexNorm(d) === lexNorm(v));
+    if (exist) v = exist;
+    else {
+      if (!confirm('Le domaine « ' + v + ' » n\'existe pas encore. Voulez-vous le créer ?')) return;
+      allDomaines.push(v);
+    }
     if (st.vals.indexOf(v) < 0) st.vals.push(v);
-    if (allDomaines.indexOf(v) < 0) allDomaines.push(v);
     inp.value = ''; render();
   }
   inp.onkeydown = e => {
     if (e.key === 'Enter' || e.key === ','){ e.preventDefault(); add(inp.value); }
     else if (e.key === 'Backspace' && inp.value === '' && st.vals.length){ st.vals.pop(); render(); }
   };
-  inp.onchange = () => { if (inp.value) add(inp.value); };
+  // Choix dans la liste : ajout direct. Un texte libre n'est jamais créé au simple changement de champ (Entrée requise).
+  inp.onchange = () => { const v = inp.value.trim(); if (v && allDomaines.some(d => lexNorm(d) === lexNorm(v))) add(v); };
   render();
   wrap.appendChild(box); wrap.appendChild(datalist);
   wrap._getVals = () => st.vals;
   return wrap;
+}
+
+// Écran de gestion des domaines : créer, renommer / fusionner, supprimer. Les termes sont mis à jour en conséquence.
+async function openLexDomaines(){
+  const body = makeEl('div');
+  const closeB = makeEl('button', { class: 'abtn primary' }, 'Fermer');
+  closeB.onclick = closeModal;
+  showModal('Gérer les domaines du lexique', body, [closeB]);
+  const errBox = msg => { body.innerHTML = ''; body.appendChild(makeEl('div', { style: { color: '#f87171', fontSize: '11px' } }, 'Erreur : ' + msg)); };
+
+  async function refresh(){
+    const [lexRes, domRes] = await Promise.all([ sb.from('lexique').select('id,domaines'), sb.from('lexique_domaines').select('label') ]);
+    if (lexRes.error || domRes.error){ errBox((lexRes.error || domRes.error).message); return; }
+    const lex = lexRes.data || [];
+    const counts = {};
+    lex.forEach(r => (r.domaines || []).forEach(d => { counts[d] = (counts[d] || 0) + 1; }));
+    const registered = {};
+    (domRes.data || []).forEach(r => { registered[r.label] = true; });
+    // Domaines utilisés par des termes mais absents de la liste officielle : on les y rattache.
+    const missing = Object.keys(counts).filter(d => !registered[d]);
+    if (missing.length){
+      const ins = await sb.from('lexique_domaines').insert(missing.map(label => ({ label })));
+      if (ins.error){ errBox(ins.error.message); return; }
+      missing.forEach(d => { registered[d] = true; });
+    }
+    const labels = Object.keys(registered).sort((a, b) => a.localeCompare(b, 'fr'));
+
+    // old -> new (new = null : suppression du domaine). Retourne un message d'erreur ou null.
+    async function remplacer(oldL, newL){
+      if (newL && !registered[newL]){
+        const ins = await sb.from('lexique_domaines').insert({ label: newL });
+        if (ins.error) return ins.error.message;
+      }
+      for (const r of lex.filter(x => (x.domaines || []).indexOf(oldL) >= 0)){
+        const ds = r.domaines.filter(d => d !== oldL);
+        if (newL && ds.indexOf(newL) < 0) ds.push(newL);
+        const u = await sb.from('lexique').update({ domaines: ds }).eq('id', r.id);
+        if (u.error) return u.error.message;
+      }
+      const del = await sb.from('lexique_domaines').delete().eq('label', oldL);
+      return del.error ? del.error.message : null;
+    }
+    async function appliquer(fn){
+      const err = await fn();
+      if (err) alert('Erreur : ' + err);
+      await refresh();
+      switchAdminTab('lex'); // la liste des termes derrière la fenêtre se met à jour
+    }
+
+    body.innerHTML = '';
+    body.appendChild(makeEl('div', { style: { fontSize: '11px', color: 'var(--text3)', marginBottom: '10px', lineHeight: '1.5' } },
+      'Seuls les domaines de cette liste sont proposés lors de la saisie d\'un terme. Renommer vers un domaine existant fusionne les deux.'));
+
+    const addRow = makeEl('div', { style: { display: 'flex', gap: '8px', marginBottom: '12px' } });
+    const newInp = makeEl('input', { placeholder: 'Nouveau domaine…', style: { flex: '1' } });
+    const newB = makeEl('button', { class: 'abtn primary' }, 'Créer');
+    newB.onclick = () => {
+      const v = newInp.value.trim();
+      if (!v) return;
+      if (labels.some(l => lexNorm(l) === lexNorm(v))){ alert('Ce domaine existe déjà.'); return; }
+      appliquer(async () => { const i = await sb.from('lexique_domaines').insert({ label: v }); return i.error ? i.error.message : null; });
+    };
+    newInp.onkeydown = ev => { if (ev.key === 'Enter'){ ev.preventDefault(); newB.onclick(); } };
+    addRow.appendChild(newInp); addRow.appendChild(newB); body.appendChild(addRow);
+
+    if (!labels.length) body.appendChild(makeEl('div', { class: 'admin-empty' }, '(aucun domaine)'));
+    labels.forEach(l => {
+      const n = counts[l] || 0;
+      const row = makeEl('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 0', borderBottom: '1px solid var(--border)' } });
+      row.appendChild(makeEl('span', { style: { flex: '1', fontSize: '13px' } }, l));
+      row.appendChild(makeEl('span', { style: { fontSize: '10px', color: 'var(--text3)' } }, n + ' terme(s)'));
+      const renB = makeEl('button', { class: 'abtn' }, 'Renommer / fusionner');
+      renB.onclick = () => {
+        const v = (prompt('Nouveau nom du domaine « ' + l + ' » :', l) || '').trim();
+        if (!v || v === l) return;
+        const exist = labels.find(x => lexNorm(x) === lexNorm(v) && x !== l);
+        const cible = exist || v;
+        if (exist && !confirm('Le domaine « ' + exist + ' » existe déjà : les ' + n + ' terme(s) de « ' + l + ' » y seront rattachés et « ' + l + ' » disparaîtra. Continuer ?')) return;
+        appliquer(() => remplacer(l, cible));
+      };
+      const delB = makeEl('button', { class: 'abtn danger' }, 'Supprimer');
+      delB.onclick = () => {
+        if (!confirm('Supprimer le domaine « ' + l + ' » ?' + (n ? ' Il sera retiré des ' + n + ' terme(s) concerné(s) (les termes eux-mêmes sont conservés).' : ''))) return;
+        appliquer(() => remplacer(l, null));
+      };
+      row.appendChild(renB); row.appendChild(delB); body.appendChild(row);
+    });
+  }
+  await refresh();
 }
 
 async function openLexEntry(e){

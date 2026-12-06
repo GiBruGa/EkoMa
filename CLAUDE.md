@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Cross-project design rules (stack, naming, visual identity/charte graphique, access model,
 data-collection philosophy) live in
-`D:\OneDrive\97 - IA\UrBizia - Anthropic\Regles Generales de Conception des Modules UrBizia.md` — read that first, this file only covers
+`D:\OneDrive\97 - IA\Anthropic\UrBizia\Regles Generales de Conception des Modules UrBizia.md` — read that first, this file only covers
 what's specific to EkoMa.
 
 ## What this is
@@ -43,7 +43,7 @@ shared across tools via Supabase tables directly (`acronymes`, `competences`, `l
 a couple of RPCs/Edge Functions such as `has_tool_access` and `admin-invite-user`).
 
 Admin menu order (set 2026-11-30): Lexique, Acronymes, Profils utilisateur, Enfants, Entreprises / Administrations,
-Gestion Parc Sanitaire, Compétences, Alertes. The « Modération » (`mod`) and « SitInZen · IRUM » (`irum`) tabs were
+Gestion Parc Sanitaire, Compétences, Alertes. The « Modération » (`mod`) and « SitInZen · iruM » (`irum`) tabs were
 removed from the menu — their code stays in `app.js` for later reuse inside iruM (Modération will join iruM; the
 iruM vocabulary will enter the lexique once the iruM work is finished). The Lexique tab has a search box, domain
 pills (cumulative filter + « Sans domaine »), a « Gérer les domaines » screen (create / rename-merge / delete), and

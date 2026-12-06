@@ -45,7 +45,8 @@ a couple of RPCs/Edge Functions such as `has_tool_access` and `admin-invite-user
 Admin menu order (set 2026-11-30): Lexique, Acronymes, Profils utilisateur, Enfants, Entreprises / Administrations,
 Gestion Parc Sanitaire, Compétences, Alertes. The « Modération » (`mod`) and « SitInZen · iruM » (`irum`) tabs were
 removed from the menu — their code stays in `app.js` for later reuse inside iruM (Modération will join iruM; the
-iruM vocabulary will enter the lexique once the iruM work is finished). The Lexique tab has a search box, domain
+iruM vocabulary is not in `lexique` yet — as of 2026-12-06 no term has an iruM domain; when it comes, it is proposed with
+`statut = 'proposé'` and validated by `[F] Vocabulaire — bureau`, never from here). The Lexique tab has a search box, domain
 pills (cumulative filter + « Sans domaine »), a « Gérer les domaines » screen (create / rename-merge / delete), and
 compact rows: a click opens the term's sheet, read-only by default (« Éditer » to modify, « Supprimer » there).
 A domain pill can be dragged onto a row to attach that domain to the term, after a confirmation (HTML5 drag & drop:

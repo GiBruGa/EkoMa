@@ -260,7 +260,7 @@ const ADMIN_TOOLS = [
   { key: 'rfq', label: 'RFQ' },
   { key: 'pointsan_desktop', label: 'StatSan' },
   { key: 'pointsan_mobile', label: 'SpotSan' },
-  { key: 'irum', label: 'IRUM' }
+  { key: 'irum', label: 'iruM' }
 ];
 const ACR_CATS = ['FBS_Type','Phase_Projet','Besoin_Client','Risque_Type','Application','SOW_Statut'];
 const ACR_CAT_NAMES = { FBS_Type:'FBS Type', Phase_Projet:'Phase Projet', Besoin_Client:'Besoin Client', Risque_Type:'Risque', Application:'Application', SOW_Statut:'Statut SOW' };
@@ -325,7 +325,7 @@ function switchAdminTab(tab){
   // 'mod' et 'irum' : onglets retirés du menu le 2026-11-30 (la Modération rejoindra iruM ; le vocabulaire
   // iruM entrera dans le lexique une fois le travail iruM terminé). Code conservé pour la reprise.
   else if (tab === 'mod') renderAdminModeration(c);
-  else if (tab === 'irum') renderAdminIRUM(c);
+  else if (tab === 'irum') renderAdminIruM(c);
   else if (tab === 'parcs') renderAdminParcs(c);
   else if (tab === 'enfants') renderAdminEnfants(c);
   else if (tab === 'acr') renderAdminAcronymes(c);
@@ -528,7 +528,7 @@ async function renderModerationDetail(container, ubId){
 // encore). Cliquer ouvre la fiche de modération complète en modale plutôt
 // que tout afficher en permanence -- demande de Gilles (2026-09-02) pour
 // garder le bandeau lisible même avec beaucoup de photos. Utilisée à la
-// fois par Modération (par sanitaire) et par l'onglet IRUM (galerie tous
+// fois par Modération (par sanitaire) et par l'onglet iruM (galerie tous
 // sanitaires).
 const COULEUR_CONFIANCE = { haute: '#22c55e', moyenne: '#f59e0b', basse: '#ef4444' };
 
@@ -696,10 +696,10 @@ function openFicheEntry(f, ubId){
   showModal(isEdit ? 'Éditer la fiche' : 'Ajouter une fiche', body, [cancelB, saveB]);
 }
 
-// ---------- IRUM (SitInZen) : correction des tags tous sanitaires confondus,
+// ---------- iruM (SitInZen) : correction des tags tous sanitaires confondus,
 // gestion de la taxonomie partagée, export photos+métadonnées ----------
 // Demande de Gilles (2026-08-30) : voir Regles Generales de Conception des
-// Modules UrBizia (Architecture des IHM) -- IRUM n'a pas d'app dédiée, tout
+// Modules UrBizia (Architecture des IHM) -- iruM n'a pas d'app dédiée, tout
 // passe par ici. Reutilise renderIncidentVignette/ouvrirModerationIncident
 // (definis plus haut, deja utilises par Modération) pour ne pas dupliquer
 // l'affichage/l'edition photo+tags.
@@ -707,7 +707,7 @@ let irumLimit = 60;
 let irumSeulementAVerifier = true;
 let irumTriParConfiance = true;
 
-async function renderAdminIRUM(container){
+async function renderAdminIruM(container){
   container.innerHTML = '';
   let requete = sb.from('Incident_Reports').select('*').order('Reported_at', { ascending: false }).limit(irumLimit);
   if (irumSeulementAVerifier) requete = requete.eq('verifie_humain', false);
@@ -791,7 +791,7 @@ async function renderAdminIRUM(container){
   addVerifB.onclick = () => ouvrirVerificationHumaine(taxo);
   headG.appendChild(addVerifB);
   const exportB = makeEl('button', { class: 'abtn primary', style: { marginLeft: 'auto' } }, '⬇ Exporter (EXIF + CSV)');
-  exportB.onclick = () => exporterPhotosIRUM(incidents, tagsByReport);
+  exportB.onclick = () => exporterPhotosIruM(incidents, tagsByReport);
   headG.appendChild(exportB);
   secGal.appendChild(headG);
   if (!incidents.length) secGal.appendChild(makeEl('div', { class: 'admin-empty' }, '(aucun signalement)'));
@@ -866,7 +866,7 @@ function ouvrirVerificationHumaine(taxonomie){
 // filet de secours -- l'EXIF seul est fragile (beaucoup d'outils de
 // traitement d'image le suppriment silencieusement), le CSV garantit que
 // rien ne se perd pour un usage ML en aval.
-async function exporterPhotosIRUM(incidents, tagsByReport){
+async function exporterPhotosIruM(incidents, tagsByReport){
   if (!incidents.length){ alert('Rien à exporter.'); return; }
   if (!window.JSZip || !window.piexif){ alert('Bibliothèques d\'export indisponibles, réessaie (connexion internet nécessaire au premier chargement).'); return; }
   const zip = new JSZip();
@@ -899,7 +899,7 @@ async function exporterPhotosIRUM(incidents, tagsByReport){
       manifestRows.push([filename, inc.UB_id, date.toISOString(), tags]);
       ok++;
     } catch (e){
-      console.error('Export IRUM : échec pour le signalement', inc.Report_id, e);
+      console.error('Export iruM : échec pour le signalement', inc.Report_id, e);
       ko++;
     }
   }
@@ -907,7 +907,7 @@ async function exporterPhotosIRUM(incidents, tagsByReport){
   const content = await zip.generateAsync({ type: 'blob' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(content);
-  a.download = `IRUM_export_${new Date().toISOString().slice(0, 10)}.zip`;
+  a.download = `iruM_export_${new Date().toISOString().slice(0, 10)}.zip`;
   document.body.appendChild(a); a.click(); a.remove();
   URL.revokeObjectURL(a.href);
   alert(ko ? `Export terminé : ${ok} photo(s), ${ko} en échec (voir la console).` : `Export terminé : ${ok} photo(s).`);
@@ -1714,7 +1714,9 @@ async function openLexEntry(e, enEdition){
       domaines: domW._getVals(),
       definition: document.getElementById('lx-def').value.trim()
     };
-    const res = isEdit ? await sb.from('lexique').update(entry).eq('id', e.id) : await sb.from('lexique').insert(entry);
+    // Règle R6 (remise à niveau 05/12/2026) : un nouveau terme est proposé, jamais validé d'office ;
+    // la validation revient à [F] Vocabulaire — bureau.
+    const res = isEdit ? await sb.from('lexique').update(entry).eq('id', e.id) : await sb.from('lexique').insert({ ...entry, statut: 'proposé' });
     if (res.error){ alert('Erreur : ' + res.error.message); return; }
     const existingLabels = (await sb.from('lexique_domaines').select('label')).data.map(r => r.label);
     const toInsert = entry.domaines.filter(d => !existingLabels.includes(d)).map(d => ({ label: d }));

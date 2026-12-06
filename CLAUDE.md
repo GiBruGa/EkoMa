@@ -53,6 +53,13 @@ A domain pill can be dragged onto a row to attach that domain to the term, after
 mouse only, not touch). The 2026-11-30 backup of the former term↔domain links is in the Supabase table
 `archive.lexique_domaines_20261130` (all links were cleared that day).
 
+Lexique editing is deliberate (GBG, 2026-12-06): the admin screen stays an editor so existing definitions can be
+corrected; new terms are created `statut = 'proposé'`. Every insert/update/delete on `public.lexique` is recorded
+automatically by the trigger `lexique_journal_trg` into `public.lexique_journal` (date, operation, `lexique_id`,
+`expression`, `avant`/`apres` as JSON, `auteur` = auth user, null for SQL-editor edits; no-op updates are skipped;
+read access = `has_tool_access('fbs','admin')`). The `ub-vocabulaire` skill itself reads `lexique` live, so an edit is
+effective at its next reading; the journal tells the Vocabulaire bureau *what* changed since its last reading.
+
 `loadEkomaLogo()` fetches the vector logo from `acronymes` (id `EkoMa`) so the visual identity can
 be updated without a deploy; the CSS `.logo:empty` rule is the silent fallback while that loads.
 

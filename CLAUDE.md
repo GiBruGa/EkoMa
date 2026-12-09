@@ -7,6 +7,12 @@ data-collection philosophy) live in
 `D:\OneDrive\97 - IA\Anthropic\UrBizia\Regles Generales de Conception des Modules UrBizia.md` — read that first, this file only covers
 what's specific to EkoMa.
 
+## Public repository — standing restriction (2026-12-09, until `[S] Liaisons GitHub et Supabase — bureau` decides)
+
+This repository and its GitHub Pages site are public. Do not add to it any UrBizia reference data (trees, lexique
+content, IVER taxonomy, scales) nor any description of SIZeye, SIZguard or iruM: such data stays in the database behind
+access rights. Do not change the repository's visibility from here, and never rewrite or delete its history.
+
 ## What this is
 
 EkoMa is the UrBizia access portal: users sign in once with Supabase Auth, see the list of tools

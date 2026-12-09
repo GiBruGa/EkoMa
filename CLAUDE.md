@@ -53,6 +53,15 @@ A domain pill can be dragged onto a row to attach that domain to the term, after
 mouse only, not touch). The 2026-11-30 backup of the former term↔domain links is in the Supabase table
 `archive.lexique_domaines_20261130` (all links were cleared that day).
 
+Proposal review (spec: transmission `[F] Vocabulaire — bureau → [B] EkoMa (code)`, 2026-12-09; `lexique.statut` =
+`proposé` | `validé` | `rejeté`): the « Lexique » tab shows the number of pending proposals (« Lexique (5) »); a status
+filter (Validés default · Proposés · Rejetés · Tous) combines with search and domain pills; proposed/rejected terms carry
+an orange / struck grey tag. A proposed term's sheet has Valider / Modifier puis valider / Rejeter (reason mandatory,
+appended to `contextualisation` as « Rejeté le JJ/MM/AAAA : motif ») and a rejected one has « Remettre en proposition »
+(no direct validation). These buttons exist only when `isAdminUser`; RLS (`fbs_ref_write`) enforces it server-side and
+is not changed from here (that belongs to `[S] Liaisons GitHub et Supabase — bureau`). Writes use `.select()` and check the
+returned rows, because a RLS-blocked UPDATE returns no error. A rejection never deletes the row.
+
 Lexique editing is deliberate (GBG, 2026-12-06): the admin screen stays an editor so existing definitions can be
 corrected; new terms are created `statut = 'proposé'`. Every insert/update/delete on `public.lexique` is recorded
 automatically by the trigger `lexique_journal_trg` into `public.lexique_journal` (date, operation, `lexique_id`,

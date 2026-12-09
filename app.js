@@ -142,6 +142,7 @@ async function onAuthenticated(user){
   isAdminUser = !!(adminRes && adminRes.data);
   document.getElementById('btn-admin-open').style.display = isAdminUser ? 'block' : 'none';
   if (isAdminUser) rafraichirBadgeAlertes();
+  if (isAdminUser) rafraichirCompteurLexique();
 
   // Entreprise/administration obligatoire pour Utilisateur ET Admin (correction de Gilles,
   // 2026-08-29 -- les Admin n'en etaient pas exemptes avant, a tort). Seuls les Usagers
@@ -1388,6 +1389,32 @@ let lexDrag = null;  // domaine en cours de glissement (pastille -> terme)
 const lexNorm = s => (s || '').toString().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 const LEX_SANS_DOMAINE = '(sans domaine)'; // valeur spéciale de lexFiltres : termes rattachés à aucun domaine
 
+// Statut d'un terme (transmission du bureau Vocabulaire, 09/12/2026) : proposé | validé | rejeté.
+// Un terme sans statut est compté comme validé (défaut de la base).
+let lexStatut = 'validé'; // filtre de statut de la liste : 'validé' | 'proposé' | 'rejeté' | 'tous'
+const lexStatutDe = e => (e && e.statut) || 'validé';
+
+// Étiquette « proposé » (orange) ou « rejeté » (gris, barré) ; rien pour un terme validé.
+function lexStatutTag(statut){
+  if (statut === 'proposé') return makeEl('span', { title: 'Proposition en attente de validation', style: {
+    background: '#431f07', color: '#fb923c', border: '1px solid #c2410c', borderRadius: '4px', padding: '0 7px', fontSize: '10px', whiteSpace: 'nowrap' } }, 'proposé');
+  if (statut === 'rejeté') return makeEl('span', { title: 'Candidat rejeté (ne pas reproposer)', style: {
+    background: 'transparent', color: 'var(--text3)', border: '1px solid var(--border2)', borderRadius: '4px', padding: '0 7px', fontSize: '10px',
+    whiteSpace: 'nowrap', textDecoration: 'line-through' } }, 'rejeté');
+  return null;
+}
+
+// Compteur de propositions en attente sur l'onglet « Lexique » (« Lexique (5) » ; rien si 0).
+function afficherCompteurLexique(n){
+  const b = document.querySelector('.admin-tab[data-tab="lex"]');
+  if (b) b.textContent = n > 0 ? 'Lexique (' + n + ')' : 'Lexique';
+}
+async function rafraichirCompteurLexique(){
+  if (!isAdminUser) return;
+  const r = await sb.from('lexique').select('id', { count: 'exact', head: true }).eq('statut', 'proposé');
+  if (!r.error) afficherCompteurLexique(r.count || 0);
+}
+
 // Étiquette de domaine (ou « sans domaine » en discret). onclick facultatif : sans lui l'étiquette est inerte.
 function lexTag(label, onclick, actif, discret){
   const t = makeEl('span', { style: {
@@ -1412,6 +1439,11 @@ async function renderAdminLexique(container){
   rows.forEach(r => (r.domaines || []).forEach(d => { domSet[d] = true; }));
   const allDom = Object.keys(domSet).sort((a, b) => a.localeCompare(b, 'fr'));
   lexFiltres = lexFiltres.filter(d => domSet[d] || d === LEX_SANS_DOMAINE); // un domaine renommé/supprimé ne reste pas sélectionné
+  const nProposes = rows.filter(e => lexStatutDe(e) === 'proposé').length;
+  const nRejetes = rows.filter(e => lexStatutDe(e) === 'rejeté').length;
+  afficherCompteurLexique(nProposes);
+  // Filtre de statut : se cumule avec la recherche et les pastilles de domaines.
+  const statutOk = e => lexStatut === 'tous' || lexStatutDe(e) === lexStatut;
   container.innerHTML = '';
   const sec = makeEl('div', { class: 'admin-sec' });
   const head = makeEl('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' } });
@@ -1428,8 +1460,22 @@ async function renderAdminLexique(container){
   const list = makeEl('div');
   // Pastilles de domaines : cliquer filtre, plusieurs pastilles se cumulent (ex. Produit + UrBizia).
   const chipsEl = makeEl('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' } });
-  sec.appendChild(searchInp); sec.appendChild(chipsEl); sec.appendChild(countEl); sec.appendChild(list);
+  const statEl = makeEl('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '8px 0 6px', alignItems: 'center' } });
+  sec.appendChild(searchInp); sec.appendChild(statEl); sec.appendChild(chipsEl); sec.appendChild(countEl); sec.appendChild(list);
   searchInp.oninput = () => { lexQuery = searchInp.value; drawList(); };
+  function drawStatuts(){
+    statEl.innerHTML = '';
+    statEl.appendChild(makeEl('span', { style: { fontSize: '10px', color: 'var(--text3)' } }, 'Statut :'));
+    [['validé', 'Validés'], ['proposé', 'Proposés (' + nProposes + ')'], ['rejeté', 'Rejetés (' + nRejetes + ')'], ['tous', 'Tous']].forEach(([val, lib]) => {
+      const on = lexStatut === val;
+      const st = { borderRadius: '999px', padding: '2px 10px', fontSize: '11px' };
+      if (on){ st.background = '#166534'; st.color = '#fff'; st.borderColor = '#22c55e'; }
+      else if ((val === 'proposé' && !nProposes) || (val === 'rejeté' && !nRejetes)) st.opacity = '0.5';
+      const b = makeEl('button', { class: 'abtn', title: 'Afficher les termes : ' + lib, style: st }, lib);
+      b.onclick = () => { lexStatut = val; drawList(); };
+      statEl.appendChild(b);
+    });
+  }
   function toggleFiltre(d){
     const i = lexFiltres.indexOf(d);
     if (i >= 0) lexFiltres.splice(i, 1);
@@ -1439,7 +1485,8 @@ async function renderAdminLexique(container){
   }
   function drawChips(){
     chipsEl.innerHTML = '';
-    const nSans = rows.filter(e => !(e.domaines || []).length).length;
+    const rowsS = rows.filter(statutOk); // les compteurs des pastilles suivent le filtre de statut
+    const nSans = rowsS.filter(e => !(e.domaines || []).length).length;
     const onSans = lexFiltres.indexOf(LEX_SANS_DOMAINE) >= 0;
     const stSans = { borderRadius: '999px', padding: '2px 10px', fontSize: '11px', borderStyle: 'dashed' };
     if (onSans){ stSans.background = '#166534'; stSans.color = '#fff'; stSans.borderColor = '#22c55e'; }
@@ -1448,7 +1495,7 @@ async function renderAdminLexique(container){
     chipSans.onclick = () => toggleFiltre(LEX_SANS_DOMAINE);
     chipsEl.appendChild(chipSans);
     allDom.forEach(d => {
-      const n = rows.filter(e => (e.domaines || []).indexOf(d) >= 0).length;
+      const n = rowsS.filter(e => (e.domaines || []).indexOf(d) >= 0).length;
       const on = lexFiltres.indexOf(d) >= 0;
       const st = { borderRadius: '999px', padding: '2px 10px', fontSize: '11px' };
       if (on){ st.background = '#166534'; st.color = '#fff'; st.borderColor = '#22c55e'; }
@@ -1471,15 +1518,17 @@ async function renderAdminLexique(container){
   }
   function drawList(){
     list.innerHTML = '';
+    drawStatuts();
     drawChips();
     const words = norm(lexQuery).split(/\s+/).filter(Boolean);
     const shown = rows.filter(e => {
+      if (!statutOk(e)) return false;
       if (lexFiltres.indexOf(LEX_SANS_DOMAINE) >= 0) { if ((e.domaines || []).length) return false; }
       else if (!lexFiltres.every(f => (e.domaines || []).indexOf(f) >= 0)) return false;
       const hay = norm([e.expression, e.equivalence, e.acronyme, e.definition, (e.domaines || []).join(' ')].join(' '));
       return words.every(w => hay.indexOf(w) >= 0);
     });
-    countEl.textContent = (words.length || lexFiltres.length) ? (shown.length + ' résultat(s) sur ' + rows.length) : '';
+    countEl.textContent = (words.length || lexFiltres.length || lexStatut !== 'validé') ? (shown.length + ' résultat(s) sur ' + rows.length) : '';
     if (!shown.length) list.appendChild(makeEl('div', { class: 'admin-empty' }, rows.length ? '(aucun terme ne correspond)' : '(aucun terme)'));
     shown.forEach(e => {
     // Ligne compacte : mot, équivalence, acronyme et domaines sur une même ligne, puis aperçu de 2 lignes
@@ -1501,7 +1550,10 @@ async function renderAdminLexique(container){
       e.domaines = nouveaux; drawList();
     };
     const headRow = makeEl('div', { class: 'lex-head' });
-    headRow.appendChild(makeEl('span', { style: { fontSize: '13px', fontWeight: 'bold', color: 'var(--brand-pink)' } }, e.expression || ''));
+    const stTag = lexStatutTag(lexStatutDe(e));
+    const rejete = lexStatutDe(e) === 'rejeté';
+    headRow.appendChild(makeEl('span', { style: { fontSize: '13px', fontWeight: 'bold', color: rejete ? 'var(--text3)' : 'var(--brand-pink)', textDecoration: rejete ? 'line-through' : 'none' } }, e.expression || ''));
+    if (stTag) headRow.appendChild(stTag);
     if (e.equivalence) headRow.appendChild(makeEl('span', { style: { fontSize: '12px', color: 'var(--text)' } }, '= ' + e.equivalence));
     if (e.acronyme && e.acronyme !== e.expression) headRow.appendChild(makeEl('span', { class: 'lex-acr' }, e.acronyme));
     headRow.appendChild(makeEl('span', { style: { flex: '1' } }));
@@ -1662,16 +1714,44 @@ async function openLexDomaines(){
 
 // Fiche d'un terme. Un terme existant s'ouvre en LECTURE SEULE (aucune modification involontaire) :
 // « Éditer » la passe en édition, « Annuler » revient à la lecture. Un nouveau terme s'ouvre directement en édition.
-async function openLexEntry(e, enEdition){
+// Validation des propositions (transmission du bureau Vocabulaire, 09/12/2026) : sur la fiche d'un terme « proposé »,
+// Valider / Modifier puis valider (puisValider = true) / Rejeter (motif obligatoire) ; sur la fiche d'un terme
+// « rejeté », Remettre en proposition. Ces boutons ne sont créés que pour un administrateur (isAdminUser) ; la base
+// les refuse de toute façon aux autres (politique RLS, non modifiée ici).
+async function lexChangerStatut(e, champs){
+  // .select() : une modification bloquée par la RLS renvoie « aucune erreur » et 0 ligne
+  const r = await sb.from('lexique').update(champs).eq('id', e.id).select();
+  if (r.error || !(r.data || []).length){
+    alert('Erreur : ' + (r.error ? r.error.message : 'modification refusée (êtes-vous connecté avec un compte administrateur ?)'));
+    return false;
+  }
+  Object.assign(e, champs);
+  return true;
+}
+
+async function openLexEntry(e, enEdition, puisValider){
   const isEdit = !!e;
   const lecture = isEdit && !enEdition;
+  const statut = isEdit ? lexStatutDe(e) : 'proposé';
   const allDomaines = lecture ? [] : await getLexiqueDomaines();
   const body = makeEl('div');
   const inpExpr = makeInput('lx-expr', isEdit ? e.expression : '');
   const inpEquiv = makeInput('lx-equiv', isEdit ? e.equivalence : '');
   const inpAcr = makeInput('lx-acr', isEdit ? e.acronyme : '');
   const ta = makeTextarea('lx-def', isEdit ? e.definition : '');
-  if (lecture) [inpExpr, inpEquiv, inpAcr, ta].forEach(x => { x.readOnly = true; });
+  const taCtx = makeTextarea('lx-ctx', isEdit ? e.contextualisation : 'Proposé depuis EkoMa (Administration › Lexique) le ' + new Date().toLocaleDateString('fr-FR') + '.');
+  taCtx.rows = 3; taCtx.style.fontSize = '11px'; taCtx.style.color = 'var(--text2, var(--text))'; taCtx.style.minHeight = '56px'; taCtx.style.flex = 'none';
+  if (lecture) [inpExpr, inpEquiv, inpAcr, ta, taCtx].forEach(x => { x.readOnly = true; });
+  if (isEdit && statut !== 'validé'){
+    // Rappel du statut en tête de fiche ; pour un rejet, le motif (lignes « Rejeté le … » de la contextualisation).
+    const bandeau = makeEl('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', marginBottom: '6px', fontSize: '11px', color: 'var(--text3)' } });
+    bandeau.appendChild(lexStatutTag(statut));
+    if (statut === 'rejeté'){
+      const motifs = (e.contextualisation || '').split('\n').filter(l => /^Rejeté le /.test(l.trim()));
+      bandeau.appendChild(makeEl('span', {}, motifs.length ? motifs.join(' — ') : '(aucun motif enregistré)'));
+    } else bandeau.appendChild(makeEl('span', {}, 'proposition en attente de validation'));
+    body.appendChild(bandeau);
+  }
   body.appendChild(makeFF('Expression utilisée', inpExpr));
   body.appendChild(makeFF('Équivalence', inpEquiv));
   body.appendChild(makeFF('Acronyme', inpAcr));
@@ -1690,6 +1770,7 @@ async function openLexEntry(e, enEdition){
   const defFF = makeFF('Définition', ta);
   defFF.classList.add('ff-grow'); // la définition occupe tout l'espace restant de la fenêtre (haute, jusqu'en bas de l'écran)
   body.appendChild(defFF);
+  body.appendChild(makeFF('Contextualisation (brique émettrice, date, motif d\'un rejet)', taCtx)); // sous la définition, en plus petit
   // Suppression depuis la fiche (la ligne de la liste n'a plus de boutons : un clic sur elle ouvre cette fiche)
   const delB = isEdit ? makeEl('button', { class: 'abtn danger', style: { marginRight: 'auto' } }, 'Supprimer') : null;
   if (delB) delB.onclick = async () => {
@@ -1701,9 +1782,11 @@ async function openLexEntry(e, enEdition){
   // Lecture : Supprimer / Fermer / Éditer. Édition d'un terme existant : Supprimer / Annuler (retour à la lecture) / Enregistrer.
   const cancelB = makeEl('button', { class: 'abtn' }, lecture ? 'Fermer' : 'Annuler');
   cancelB.onclick = (isEdit && !lecture) ? () => openLexEntry(e) : closeModal;
-  const editB = makeEl('button', { class: 'abtn primary' }, 'Éditer');
-  editB.onclick = () => openLexEntry(e, true);
-  const saveB = makeEl('button', { class: 'abtn primary' }, isEdit ? 'Enregistrer' : 'Ajouter');
+  // Un terme validé s'édite directement ; un terme proposé s'édite par « Modifier puis valider » ; un rejeté se
+  // remet d'abord en proposition (pas d'édition ni de validation directe).
+  const editB = statut === 'validé' ? makeEl('button', { class: 'abtn primary' }, 'Éditer') : null;
+  if (editB) editB.onclick = () => openLexEntry(e, true);
+  const saveB = makeEl('button', { class: 'abtn primary' }, !isEdit ? 'Ajouter' : (puisValider ? 'Enregistrer et valider' : 'Enregistrer'));
   saveB.onclick = async () => {
     const expr = document.getElementById('lx-expr').value.trim();
     if (!expr){ alert("L'expression est obligatoire."); return; }
@@ -1712,19 +1795,55 @@ async function openLexEntry(e, enEdition){
       equivalence: document.getElementById('lx-equiv').value.trim(),
       acronyme: document.getElementById('lx-acr').value.trim(),
       domaines: domW._getVals(),
-      definition: document.getElementById('lx-def').value.trim()
+      definition: document.getElementById('lx-def').value.trim(),
+      contextualisation: document.getElementById('lx-ctx').value.trim()
     };
+    if (isEdit && puisValider){
+      if (!isAdminUser) return;
+      entry.statut = 'validé';
+      if (!confirm('Enregistrer les modifications et valider le terme « ' + expr + ' » ?')) return;
+    }
     // Règle R6 (remise à niveau 05/12/2026) : un nouveau terme est proposé, jamais validé d'office ;
-    // la validation revient à [F] Vocabulaire — bureau.
-    const res = isEdit ? await sb.from('lexique').update(entry).eq('id', e.id) : await sb.from('lexique').insert({ ...entry, statut: 'proposé' });
-    if (res.error){ alert('Erreur : ' + res.error.message); return; }
+    // la validation se fait ensuite sur la fiche (boutons réservés aux administrateurs).
+    const res = isEdit ? await sb.from('lexique').update(entry).eq('id', e.id).select() : await sb.from('lexique').insert({ ...entry, statut: 'proposé' });
+    if (res.error || (isEdit && !(res.data || []).length)){ alert('Erreur : ' + (res.error ? res.error.message : 'modification refusée (êtes-vous connecté avec un compte administrateur ?)')); return; }
     const existingLabels = (await sb.from('lexique_domaines').select('label')).data.map(r => r.label);
     const toInsert = entry.domaines.filter(d => !existingLabels.includes(d)).map(d => ({ label: d }));
     if (toInsert.length) await sb.from('lexique_domaines').insert(toInsert);
     closeModal(); switchAdminTab('lex');
   };
-  showModal(lecture ? (e.expression || 'Terme') : (isEdit ? 'Éditer un terme' : 'Nouveau terme'), body,
-    [delB, cancelB, lecture ? editB : saveB], 'modal-haut');
+  // Boutons de tri des propositions : uniquement pour un administrateur, uniquement en lecture.
+  const tri = [];
+  if (lecture && isAdminUser && statut === 'proposé'){
+    const rejB = makeEl('button', { class: 'abtn danger' }, 'Rejeter');
+    rejB.onclick = async () => {
+      const motif = (prompt('Motif du rejet du terme « ' + (e.expression || '') + ' » (obligatoire) :') || '').trim();
+      if (!motif){ alert('Le motif est obligatoire pour rejeter un terme.'); return; }
+      const jour = new Date().toLocaleDateString('fr-FR');
+      const ligne = 'Rejeté le ' + jour + ' : ' + motif;
+      const ctx = (e.contextualisation ? e.contextualisation + '\n' : '') + ligne;
+      if (!(await lexChangerStatut(e, { statut: 'rejeté', contextualisation: ctx }))) return;
+      closeModal(); switchAdminTab('lex');
+    };
+    const modB = makeEl('button', { class: 'abtn' }, 'Modifier puis valider');
+    modB.onclick = () => openLexEntry(e, true, true);
+    const valB = makeEl('button', { class: 'abtn primary' }, 'Valider');
+    valB.onclick = async () => {
+      if (!(await lexChangerStatut(e, { statut: 'validé' }))) return;
+      closeModal(); switchAdminTab('lex');
+    };
+    tri.push(rejB, modB, valB);
+  }
+  if (lecture && isAdminUser && statut === 'rejeté'){
+    const remB = makeEl('button', { class: 'abtn primary' }, 'Remettre en proposition');
+    remB.onclick = async () => {
+      if (!(await lexChangerStatut(e, { statut: 'proposé' }))) return;
+      closeModal(); switchAdminTab('lex');
+    };
+    tri.push(remB);
+  }
+  showModal(lecture ? (e.expression || 'Terme') : (isEdit ? (puisValider ? 'Modifier puis valider' : 'Éditer un terme') : 'Nouveau terme'), body,
+    lecture ? [delB, cancelB, editB, ...tri] : [delB, cancelB, saveB], 'modal-haut');
 }
 
 // ---------- Entreprises / Administrations (sous-traitants FBS/RFQ + exploitants StatSan/SpotSan) ----------
